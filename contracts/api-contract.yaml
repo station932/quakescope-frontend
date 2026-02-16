@@ -1,0 +1,373 @@
+openapi: "3.1.0"
+info:
+  title: QuakeScope API
+  version: "1.0.0"
+  description: |
+    Earthquake intelligence REST API. All responses use snake_case field names
+    matching the database column names exactly.
+
+    This is the SOURCE OF TRUTH for the API contract.
+    The frontend repo has a read-only copy for reference.
+servers:
+  - url: http://localhost:8000
+    description: Local development
+
+paths:
+  /api/v1/health:
+    get:
+      summary: Health check
+      operationId: healthCheck
+      tags: [System]
+      responses:
+        "200":
+          description: API is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "ok"
+
+  /api/v1/earthquakes:
+    get:
+      summary: List earthquakes (paginated)
+      operationId: listEarthquakes
+      tags: [Earthquakes]
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+        - name: q
+          in: query
+          description: "Full-text search (L1+)"
+          schema:
+            type: string
+        - name: mag_min
+          in: query
+          schema:
+            type: number
+        - name: mag_max
+          in: query
+          schema:
+            type: number
+        - name: start_time
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: end_time
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: bbox
+          in: query
+          description: "Bounding box: min_lng,min_lat,max_lng,max_lat (L1+)"
+          schema:
+            type: string
+        - name: latitude
+          in: query
+          description: "Center latitude for radius search (L1+)"
+          schema:
+            type: number
+        - name: longitude
+          in: query
+          description: "Center longitude for radius search (L1+)"
+          schema:
+            type: number
+        - name: radius_km
+          in: query
+          description: "Search radius in km (L1+)"
+          schema:
+            type: number
+        - name: sort_by
+          in: query
+          schema:
+            type: string
+            enum: [event_time, magnitude]
+            default: event_time
+        - name: sort_order
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        "200":
+          description: Paginated list of earthquakes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Earthquake"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
+        "422":
+          description: Invalid query parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/v1/earthquakes/latest:
+    get:
+      summary: Get most recent earthquakes
+      operationId: getLatestEarthquakes
+      tags: [Earthquakes]
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+            maximum: 100
+      responses:
+        "200":
+          description: Latest earthquakes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Earthquake"
+
+  /api/v1/earthquakes/{id}:
+    get:
+      summary: Get earthquake by USGS ID
+      operationId: getEarthquake
+      tags: [Earthquakes]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Single earthquake
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Earthquake"
+              example:
+                id: "ak2026dhpahi"
+                magnitude: 1.9
+                mag_type: "ml"
+                place: "8 km NW of Susitna, Alaska"
+                event_time: "2026-02-16T12:33:16Z"
+                depth_km: 53.7
+                latitude: 61.594
+                longitude: -150.62
+                felt: null
+                cdi: null
+                mmi: null
+                alert_level: null
+                review_status: "automatic"
+                tsunami: false
+                significance: 56
+                gap: 44.0
+                nst: 29
+                dmin: 0.6
+                rms: 0.5
+                net: "ak"
+                event_type: "earthquake"
+                title: "M 1.9 - 8 km NW of Susitna, Alaska"
+                url: "https://earthquake.usgs.gov/earthquakes/eventpage/ak2026dhpahi"
+        "404":
+          description: Earthquake not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /api/v1/earthquakes/geo:
+    get:
+      summary: "Get earthquakes as GeoJSON (L1+)"
+      operationId: getEarthquakesGeoJSON
+      tags: [Earthquakes]
+      responses:
+        "200":
+          description: GeoJSON FeatureCollection
+
+  # Analytics endpoints — response shape is designed by the backend developer.
+  # These define WHAT data each endpoint returns, not the exact JSON structure.
+
+  /api/v1/analytics/overview:
+    get:
+      summary: "Overview statistics (L1+)"
+      operationId: getAnalyticsOverview
+      tags: [Analytics]
+      description: "Summary stats (total events, magnitude averages, etc.). Defaults to last 30 days unless date range specified."
+      responses:
+        "200":
+          description: Overview statistics (shape defined by backend)
+
+  /api/v1/analytics/trends:
+    get:
+      summary: "Event count trends over time (L1+)"
+      operationId: getAnalyticsTrends
+      tags: [Analytics]
+      description: "Time series of event counts."
+      responses:
+        "200":
+          description: Time series data (shape defined by backend)
+
+  /api/v1/analytics/magnitude:
+    get:
+      summary: "Magnitude distribution (L1+)"
+      operationId: getAnalyticsMagnitude
+      tags: [Analytics]
+      description: "Distribution of events by magnitude."
+      responses:
+        "200":
+          description: Magnitude histogram (shape defined by backend)
+
+  /api/v1/analytics/depth:
+    get:
+      summary: "Depth distribution (L1+)"
+      operationId: getAnalyticsDepth
+      tags: [Analytics]
+      description: "Distribution of events by depth."
+      responses:
+        "200":
+          description: Depth histogram (shape defined by backend)
+
+  /api/v1/ws/live:
+    get:
+      summary: "WebSocket live earthquake feed (L3)"
+      operationId: liveEarthquakeFeed
+      tags: [Live]
+      description: "WebSocket endpoint. New earthquakes pushed as they're detected by the background polling service."
+
+  /api/v1/alerts:
+    post:
+      summary: "Create alert subscription (L3)"
+      operationId: createAlert
+      tags: [Alerts]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                min_magnitude:
+                  type: number
+                latitude:
+                  type: number
+                longitude:
+                  type: number
+                radius_km:
+                  type: number
+
+components:
+  schemas:
+    Earthquake:
+      type: object
+      description: "All field names use snake_case matching DB columns"
+      properties:
+        id:
+          type: string
+          description: "USGS event ID"
+        magnitude:
+          type: number
+          nullable: true
+          description: "Richter-like magnitude (-2 to ~9.5)"
+        mag_type:
+          type: string
+          nullable: true
+          description: "ml, mw, mb, ms, etc."
+        place:
+          type: string
+          nullable: true
+        event_time:
+          type: string
+          format: date-time
+        depth_km:
+          type: number
+          nullable: true
+          description: "0-750 km"
+        latitude:
+          type: number
+          description: "Extracted from PostGIS location"
+        longitude:
+          type: number
+          description: "Extracted from PostGIS location"
+        felt:
+          type: integer
+          nullable: true
+        cdi:
+          type: number
+          nullable: true
+        mmi:
+          type: number
+          nullable: true
+        alert_level:
+          type: string
+          nullable: true
+          enum: [green, yellow, orange, red]
+          description: "PAGER alert. NULL = not assessed, not 'green'"
+        review_status:
+          type: string
+          enum: [automatic, reviewed, deleted]
+        tsunami:
+          type: boolean
+          description: "Boolean in API (USGS returns 0/1 integer)"
+        significance:
+          type: integer
+          nullable: true
+          description: "0-3000+ (no hard upper bound)"
+        gap:
+          type: number
+          nullable: true
+        nst:
+          type: integer
+          nullable: true
+        dmin:
+          type: number
+          nullable: true
+          description: "Degrees (NOT km). 1° ≈ 111 km"
+        rms:
+          type: number
+          nullable: true
+        net:
+          type: string
+        event_type:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+        total_pages:
+          type: integer
+
+    Error:
+      type: object
+      properties:
+        detail:
+          type: string
+        status_code:
+          type: integer
